@@ -19,6 +19,7 @@ package org.apache.pdfbox.pdfwriter;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
@@ -27,8 +28,12 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.Collections;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSArray;
+import org.apache.pdfbox.cos.COSDictionary;
 import org.apache.pdfbox.cos.COSDocument;
 import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.cos.COSObjectKey;
@@ -197,6 +202,69 @@ class COSWriterTest
             assertEquals("BCDFEE+Roboto-Regular", res.getFont(COSName.getPDFName("F2")).getName());
         }
 
+    }
+
+    /**
+     * Adding an object must not compare it with all the other objects waiting to be written.
+     *
+     * @throws IOException
+     */
+    @Test
+    void testSaveManyObjectsUncompressed() throws IOException
+    {
+        int count = 1000;
+        AtomicInteger comparisons = new AtomicInteger();
+        try (PDDocument doc = new PDDocument())
+        {
+            COSArray array = new COSArray();
+            for (int i = 0; i < count; i++)
+            {
+                array.add(new COSDictionary()
+                {
+                    @Override
+                    public boolean equals(Object obj)
+                    {
+                        comparisons.incrementAndGet();
+                        return super.equals(obj);
+                    }
+
+                    @Override
+                    public int hashCode()
+                    {
+                        return super.hashCode();
+                    }
+                });
+            }
+            doc.getDocumentCatalog().getCOSObject().setItem(COSName.getPDFName("Test"), array);
+            doc.save(new ByteArrayOutputStream(), CompressParameters.NO_COMPRESSION);
+            // the catalog and the page tree root are written as well
+            assertEquals(count + 2, doc.getDocument().getHighestXRefObjectNumber());
+        }
+        assertTrue(comparisons.get() < 10 * count, comparisons + " comparisons");
+    }
+
+    /**
+     * A modified page that is also passed to saveIncremental() must be written only once.
+     *
+     * @throws IOException
+     */
+    @Test
+    void testSaveIncrementalWritesObjectOnce() throws IOException
+    {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (PDDocument doc = Loader.loadPDF(create()))
+        {
+            PDPage page = doc.getPage(0);
+            page.setRotation(90);
+            doc.saveIncremental(out, Collections.singleton(page.getCOSObject()));
+        }
+        String output = out.toString("ISO-8859-1");
+        assertTrue(output.contains("/Rotate 90"));
+        assertEquals(output.indexOf("/Rotate 90"), output.lastIndexOf("/Rotate 90"));
+        try (PDDocument doc = Loader.loadPDF(out.toByteArray()))
+        {
+            assertEquals(90, doc.getPage(0).getRotation());
+        }
     }
 
 }

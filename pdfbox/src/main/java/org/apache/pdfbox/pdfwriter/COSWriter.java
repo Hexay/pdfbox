@@ -27,14 +27,13 @@ import java.security.NoSuchAlgorithmException;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.NumberFormat;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -200,8 +199,8 @@ public class COSWriter implements ICOSVisitor
     // the list of x ref entries to be made so far
     private final List<XReferenceEntry> xRefEntries = new ArrayList<>();
 
-    //A list of objects to write.
-    private final Deque<COSBase> objectsToWrite = new ArrayDeque<>();
+    //The objects to write, in the order they were added.
+    private final Set<COSBase> objectsToWrite = new LinkedHashSet<>();
 
     //a list of objects already written
     private final Set<COSBase> writtenObjects = new HashSet<>();
@@ -536,7 +535,9 @@ public class COSWriter implements ICOSVisitor
     {
         while (!objectsToWrite.isEmpty())
         {
-            doWriteObject(objectsToWrite.removeFirst());
+            COSBase nextObject = objectsToWrite.iterator().next();
+            objectsToWrite.remove(nextObject);
+            doWriteObject(nextObject);
         }
     }
 
