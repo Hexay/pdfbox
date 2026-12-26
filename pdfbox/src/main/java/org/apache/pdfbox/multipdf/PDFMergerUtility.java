@@ -1280,12 +1280,8 @@ public class PDFMergerUtility
 
             // get the destinations root fields. Could be that the entry doesn't exist
             // or is of wrong type
-            COSBase base = destAcroForm.getCOSObject().getItem(COSName.FIELDS);
-            if (base instanceof COSArray)
-            {
-                destFields = (COSArray) base;
-            }
-            else
+            destFields = destAcroForm.getCOSObject().getCOSArray(COSName.FIELDS);
+            if (destFields == null)
             {
                 destFields = new COSArray();
             }

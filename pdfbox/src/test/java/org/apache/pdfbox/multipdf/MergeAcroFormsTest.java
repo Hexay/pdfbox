@@ -23,11 +23,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.cos.COSBase;
 import org.apache.pdfbox.cos.COSDictionary;
 import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.cos.COSObject;
 import org.apache.pdfbox.multipdf.PDFMergerUtility.AcroFormMergeMode;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.interactive.form.PDAcroForm;
@@ -166,6 +168,34 @@ class MergeAcroFormsTest
         }
     }    
     
+    /*
+     * Ensure that the fields of the destination are kept if its /Fields array is an indirect object.
+     */
+    @Test
+    void testAppendToIndirectFieldsArray() throws IOException
+    {
+        File file = new File(IN_DIR, "AcroFormForMerge.pdf");
+        try (PDDocument destination = Loader.loadPDF(file);
+                PDDocument source = Loader.loadPDF(file))
+        {
+            PDAcroForm acroForm = destination.getDocumentCatalog().getAcroForm();
+            COSDictionary acroFormDict = acroForm.getCOSObject();
+            acroFormDict.setItem(COSName.FIELDS,
+                    new COSObject(acroFormDict.getCOSArray(COSName.FIELDS)));
+            List<PDField> fields = acroForm.getFields();
+
+            new PDFMergerUtility().appendDocument(destination, source);
+
+            List<PDField> mergedFields = acroForm.getFields();
+            assertEquals(2 * fields.size(), mergedFields.size());
+            for (int i = 0; i < fields.size(); i++)
+            {
+                assertEquals(fields.get(i).getCOSObject(), mergedFields.get(i).getCOSObject(),
+                        "The existing fields shall be kept");
+            }
+        }
+    }
+
     /*
      * PDFBOX-1100 Ensure that after merging the PDFs there is an AP and V entry.
      */
